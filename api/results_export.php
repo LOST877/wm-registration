@@ -48,7 +48,7 @@ try {
   foreach ($results as &$r) {
     $r['laps'] = $r['laps'] ? (json_decode($r['laps'], true) ?: []) : [];
 
-    // Показатели теста FTP выводятся в порядке FTP, Вт/кг, Вес
+    // Показатели теста FTP выводятся в порядке FTP, Вес, Вт/кг
     $r['metrics'] = $r['metrics'] ? orderMetrics(json_decode($r['metrics'], true) ?: []) : null;
   }
   unset($r);
@@ -130,12 +130,12 @@ try {
 }
 
 /**
- * Порядок показателей теста FTP: FTP, Вт/кг, Вес (зависит от порядка ключей
+ * Порядок показателей теста FTP: FTP, Вес, Вт/кг (зависит от порядка ключей
  * в уже сохранённом metrics, поэтому задаётся явно).
  */
 function orderMetrics(array $metrics) {
   $ordered = [];
-  foreach (['FTP, Вт', 'Вт/кг', 'Вес, кг'] as $label) {
+  foreach (['FTP, Вт', 'Вес, кг', 'Вт/кг'] as $label) {
     if (array_key_exists($label, $metrics)) $ordered[$label] = $metrics[$label];
   }
   foreach ($metrics as $label => $value) {
