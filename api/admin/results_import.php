@@ -65,12 +65,12 @@ function findFtpColumn(array $header, array $needles) {
 
 /** "3,57" / "3.57" → 3.57 */
 /**
- * Порядок показателей теста FTP: FTP, Вт/кг, Вес (зависит от порядка ключей
+ * Порядок показателей теста FTP: FTP, Вес, Вт/кг (зависит от порядка ключей
  * в уже сохранённом metrics, поэтому задаётся явно).
  */
 function orderMetrics(array $metrics) {
   $ordered = [];
-  foreach (['FTP, Вт', 'Вт/кг', 'Вес, кг'] as $label) {
+  foreach (['FTP, Вт', 'Вес, кг', 'Вт/кг'] as $label) {
     if (array_key_exists($label, $metrics)) $ordered[$label] = $metrics[$label];
   }
   foreach ($metrics as $label => $value) {
@@ -114,7 +114,7 @@ function parseFtpRow(array $row, array $cols) {
   if ($ratio === null || $ratio <= 0) $ratio = round($ftp / $weight, 2);
 
   $metrics = json_encode(
-    ['FTP, Вт' => (string)$ftp, 'Вт/кг' => number_format($ratio, 2, '.', ''), 'Вес, кг' => (string)$weight],
+    ['FTP, Вт' => (string)$ftp, 'Вес, кг' => (string)$weight, 'Вт/кг' => number_format($ratio, 2, '.', '')],
     JSON_UNESCAPED_UNICODE
   );
   // место ($place) проставляется после сортировки
