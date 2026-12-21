@@ -30,7 +30,7 @@ try {
 
   foreach ($results as &$r) {
     $r['laps'] = $r['laps'] ? json_decode($r['laps'], true) : [];
-    $r['metrics'] = $r['metrics'] ? (json_decode($r['metrics'], true) ?: []) : null;
+    $r['metrics'] = $r['metrics'] ? (json_decode($r['metrics'], true) ?: null) : null;
   }
   unset($r);
 

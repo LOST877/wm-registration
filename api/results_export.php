@@ -62,9 +62,15 @@ try {
   }
   $subtitle = implode(', ', $subtitleParts);
 
+  // Формат определяется по всем строкам: тест FTP — когда показатели есть у каждой
+  $hasMetrics = (bool)$results;
+  foreach ($results as $r) {
+    if (empty($r['metrics'])) { $hasMetrics = false; break; }
+  }
+
   // Листы: «Абсолют» + категории в порядке появления (как на сайте);
   // у теста FTP категорий нет — только «Абсолют»
-  $sheets = [['name' => 'Абсолют', 'rows' => $results, 'absolute' => true, 'metrics' => !empty($results[0]['metrics'])]];
+  $sheets = [['name' => 'Абсолют', 'rows' => $results, 'absolute' => true, 'metrics' => $hasMetrics]];
   $categories = [];
   foreach ($results as $r) {
     if ($r['category'] !== null && $r['category'] !== '' && !in_array($r['category'], $categories, true)) {
@@ -236,7 +242,7 @@ function buildSheetXml(array $rows, $isAbsolute, $title, $subtitle, $isMetrics =
 
   // Ширины колонок
   $widths = $metricLabels ? array_merge([8, 32], array_fill(0, count($metricLabels), 12)) : [8, 8, 32, 7, 18];
-  if ($isAbsolute) {
+  if ($isAbsolute && !$metricLabels) {
     $widths[] = 14;
   }
   for ($i = 0; $i < $lapCount; $i++) {

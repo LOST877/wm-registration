@@ -71,7 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
     RACE_NOT_FOUND:      'Гонка не найдена. Обновите страницу.',
     INVALID_CATEGORY:    'Выбранная категория недоступна для этой гонки.',
     CONSENT_REQUIRED:    'Подтвердите согласие на обработку персональных данных.',
-    CONSENT_PUBLICATION_REQUIRED: 'Подтвердите согласие на публикацию данных в списках участников и протоколах.',
+    CONSENT_PUBLICATION_REQUIRED: 'Подтвердите согласие на публикацию данных, фотографий и видео.',
     INVALID_RACE_ID:     'Некорректный идентификатор гонки. Обновите страницу.',
     EMPTY_JSON:          'Не удалось отправить данные формы. Попробуйте ещё раз.',
     DB_ERROR:            'Ошибка на сервере. Попробуйте позже.',
@@ -830,7 +830,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const lapCount = getLapCount(rows);
 
         // Тест FTP: Место, Участник и колонки metrics вместо кругов
-        const isMetrics = Boolean(rows[0] && rows[0].metrics);
+        // Формат определяется по всем строкам: тест FTP — когда показатели есть у каждой
+        const isMetrics = rows.length > 0 && rows.every((r) => Boolean(r.metrics));
         const metricLabels = isMetrics ? Object.keys(rows[0].metrics) : [];
 
         // Заголовки
