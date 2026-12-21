@@ -11,6 +11,21 @@ if (!isset($_GET['race_id']) || !is_numeric($_GET['race_id'])) {
 
 $raceId = (int)$_GET['race_id'];
 
+/**
+ * Порядок показателей теста FTP: FTP, Вт/кг, Вес (зависит от порядка ключей
+ * в уже сохранённом metrics, поэтому задаётся явно).
+ */
+function orderMetrics(array $metrics) {
+  $ordered = [];
+  foreach (['FTP, Вт', 'Вт/кг', 'Вес, кг'] as $label) {
+    if (array_key_exists($label, $metrics)) $ordered[$label] = $metrics[$label];
+  }
+  foreach ($metrics as $label => $value) {
+    if (!array_key_exists($label, $ordered)) $ordered[$label] = $value;
+  }
+  return $ordered;
+}
+
 try {
   $config = require_once __DIR__ . '/../config/db.php';
   $dsn = "mysql:host={$config['host']};port={$config['port']};dbname={$config['dbname']};charset=utf8mb4";
@@ -30,7 +45,9 @@ try {
 
   foreach ($results as &$r) {
     $r['laps'] = $r['laps'] ? json_decode($r['laps'], true) : [];
-    $r['metrics'] = $r['metrics'] ? (json_decode($r['metrics'], true) ?: null) : null;
+
+    // Показатели теста FTP выводятся в порядке FTP, Вт/кг, Вес
+    $r['metrics'] = $r['metrics'] ? orderMetrics(json_decode($r['metrics'], true) ?: []) : null;
   }
   unset($r);
 
