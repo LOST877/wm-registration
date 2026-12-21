@@ -103,7 +103,7 @@ function parseFtpRow(array $row, array $cols) {
     JSON_UNESCAPED_UNICODE
   );
   // место ($place) проставляется после сортировки
-  return ['place' => null, 'params' => [null, $last, $first, $middle, null, null, null, null, null, $metrics], 'ratio' => $ratio];
+  return ['place' => null, 'params' => [null, $last, $first, $middle, null, null, null, null, $metrics], 'ratio' => $ratio];
 }
 
 /**
