@@ -47,7 +47,9 @@ try {
 
   foreach ($results as &$r) {
     $r['laps'] = $r['laps'] ? (json_decode($r['laps'], true) ?: []) : [];
-    $r['metrics'] = $r['metrics'] ? (json_decode($r['metrics'], true) ?: null) : null;
+
+    // Показатели теста FTP выводятся в порядке FTP, Вт/кг, Вес
+    $r['metrics'] = $r['metrics'] ? orderMetrics(json_decode($r['metrics'], true) ?: []) : null;
   }
   unset($r);
 
@@ -125,6 +127,21 @@ try {
   header('Content-Type: application/json');
   echo json_encode(['success' => false, 'error' => 'Ошибка сервера']);
   exit;
+}
+
+/**
+ * Порядок показателей теста FTP: FTP, Вт/кг, Вес (зависит от порядка ключей
+ * в уже сохранённом metrics, поэтому задаётся явно).
+ */
+function orderMetrics(array $metrics) {
+  $ordered = [];
+  foreach (['FTP, Вт', 'Вт/кг', 'Вес, кг'] as $label) {
+    if (array_key_exists($label, $metrics)) $ordered[$label] = $metrics[$label];
+  }
+  foreach ($metrics as $label => $value) {
+    if (!array_key_exists($label, $ordered)) $ordered[$label] = $value;
+  }
+  return $ordered;
 }
 
 // ── Построение XML ───────────────────────────────────────────────────────
