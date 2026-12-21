@@ -20,7 +20,7 @@ try {
 
   $stmt = $pdo->prepare("
     SELECT place, bib_number, last_name, first_name,
-           city, birth_year, category, laps
+           city, birth_year, category, laps, metrics
     FROM race_results
     WHERE race_id = ?
     ORDER BY place ASC
@@ -30,6 +30,7 @@ try {
 
   foreach ($results as &$r) {
     $r['laps'] = $r['laps'] ? json_decode($r['laps'], true) : [];
+    $r['metrics'] = $r['metrics'] ? (json_decode($r['metrics'], true) ?: []) : null;
   }
   unset($r);
 

@@ -39,6 +39,62 @@ $tmpConverted = tempnam(sys_get_temp_dir(), 'csv_');
 file_put_contents($tmpConverted, $content);
 
 /**
+ * Тест FTP: протокол с колонками ФИО, FTP (Вт), Вес (кг), Вт/кг.
+ * Формат определяется по заголовку с колонкой FTP.
+ */
+function isFtpProtocol(array $header) {
+  foreach ($header as $h) {
+    $n = mb_strtolower(trim((string)$h), 'UTF-8');
+    if (strpos($n, 'ftp') !== false) return true;
+  }
+  return false;
+}
+
+/**
+ * Порядок колонок теста FTP не фиксирован — ищем по подписи заголовка.
+ */
+function findFtpColumn(array $header, array $needles) {
+  foreach ($header as $i => $h) {
+    $n = mb_strtolower(trim((string)$h), 'UTF-8');
+    foreach ($needles as $needle) {
+      if ($needle !== '' && mb_strpos($n, $needle, 0, 'UTF-8') !== false) return $i;
+    }
+  }
+  return null;
+}
+
+/** "3,57" / "3.57" → 3.57 */
+function parseFtpNumber($value) {
+  $v = trim(str_replace([',', ' '], ['.', ''], (string)$value));
+  return is_numeric($v) ? (float)$v : null;
+}
+
+/**
+ * Строка теста FTP → запись race_results.
+ * ФИО одной колонкой: первое слово — фамилия, остальные — имя и отчество.
+ */
+function parseFtpRow(array $row, array $cols) {
+  $parts  = preg_split('/\s+/u', trim(preg_replace('/[\x00-\x1F]/u', ' ', (string)($row[$cols['name']] ?? '')))) ?: [];
+  $parts  = array_values(array_filter($parts, 'strlen'));
+  if (count($parts) < 2) return null;
+
+  $ftp    = parseFtpNumber($row[$cols['ftp']] ?? '');
+  $weight = parseFtpNumber($row[$cols['weight']] ?? '');
+  if ($ftp === null || $weight === null || $weight <= 0) return null;
+
+  $ratio = isset($cols['ratio']) ? parseFtpNumber($row[$cols['ratio']] ?? '') : null;
+  if ($ratio === null) $ratio = round($ftp / $weight, 2);
+
+  return [
+    'last_name'  => $parts[0],
+    'first_name' => $parts[1],
+    'middle_name' => isset($parts[2]) ? implode(' ', array_slice($parts, 2)) : null,
+    'metrics'    => ['FTP, Вт' => (string)$ftp, 'Вес, кг' => (string)$weight, 'Вт/кг' => number_format($ratio, 2, '.', '')],
+    'ratio'      => $ratio,
+  ];
+}
+
+/**
  * Колонка заголовка — итоговое время, а не отдельный круг.
  * Для раздельного старта протокол содержит «СУ 1» и «Общее»:
  * «Общее» равно времени СУ, поэтому второй колонкой его в круги не пишем.
@@ -84,6 +140,8 @@ try {
     if (trim((string)$h) !== '') { $hasHeader = true; break; }
   }
 
+  $isFtp = $hasHeader && isFtpProtocol($header);
+
   // null = заголовка нет, тогда круги — все колонки начиная с 8-й
   $lapIndexes = null;
   if ($hasHeader) {
@@ -96,20 +154,59 @@ try {
 
   $rows = [];
   while (($line = fgetcsv($handle, 0, $delimiter)) !== false) {
-    if (count($line) < 8) continue;
+    if (count($line) < ($isFtp ? 3 : 8)) continue;
     $rows[] = $line;
   }
   fclose($handle);
   unlink($tmpConverted);
+
+  $ftpCols = null;
+  if ($isFtp) {
+    $ftpCols = [
+      'name'   => findFtpColumn($header, ['фио', 'фамилия', 'участник', 'имя']),
+      'ftp'    => findFtpColumn($header, ['ftp']),
+      'weight' => findFtpColumn($header, ['вес']),
+      'ratio'  => findFtpColumn($header, ['вт/кг', 'wt/kg', 'w/kg']),
+    ];
+    if ($ftpCols['name'] === null || $ftpCols['ftp'] === null || $ftpCols['weight'] === null) {
+      throw new Exception('Не найдены обязательные колонки: ФИО, FTP, Вес');
+    }
+  }
 
   $pdo->prepare('DELETE FROM race_results WHERE race_id = ?')->execute([$raceId]);
 
   $stmt = $pdo->prepare("
     INSERT INTO race_results
       (race_id, place, bib_number, last_name, first_name, middle_name,
-       city, birth_year, category, laps)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       city, birth_year, category, laps, metrics)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ");
+
+  // Тест FTP: место определяется по Вт/кг по убыванию
+  if ($isFtp) {
+    $cols = $ftpCols;
+
+    $parsed = [];
+    foreach ($rows as $row) {
+      $item = parseFtpRow($row, $cols);
+      if ($item) $parsed[] = $item;
+    }
+    usort($parsed, function ($a, $b) { return $b['ratio'] <=> $a['ratio']; });
+
+    $imported = 0;
+    foreach ($parsed as $i => $item) {
+      $stmt->execute([
+        $raceId, $i + 1, null, $item['last_name'], $item['first_name'], $item['middle_name'],
+        null, null, null,
+        null,
+        json_encode($item['metrics'], JSON_UNESCAPED_UNICODE),
+      ]);
+      $imported++;
+    }
+
+    echo json_encode(['success' => true, 'imported' => $imported, 'format' => 'ftp']);
+    exit;
+  }
 
   $imported = 0;
   foreach ($rows as $row) {
@@ -144,6 +241,7 @@ try {
       $raceId, $place, $bib, $lastName, $firstName, $middleName,
       $city, $birthYear, $category,
       $laps ? json_encode($laps, JSON_UNESCAPED_UNICODE) : null,
+      null,
     ]);
     $imported++;
   }

@@ -30,7 +30,7 @@ try {
   }
 
   $stmt = $pdo->prepare("
-    SELECT place, bib_number, last_name, first_name, city, birth_year, category, laps
+    SELECT place, bib_number, last_name, first_name, city, birth_year, category, laps, metrics
     FROM race_results
     WHERE race_id = ?
     ORDER BY place ASC
@@ -47,6 +47,7 @@ try {
 
   foreach ($results as &$r) {
     $r['laps'] = $r['laps'] ? (json_decode($r['laps'], true) ?: []) : [];
+    $r['metrics'] = $r['metrics'] ? (json_decode($r['metrics'], true) ?: null) : null;
   }
   unset($r);
 
@@ -61,8 +62,9 @@ try {
   }
   $subtitle = implode(', ', $subtitleParts);
 
-  // Листы: «Абсолют» + категории в порядке появления (как на сайте)
-  $sheets = [['name' => 'Абсолют', 'rows' => $results, 'absolute' => true]];
+  // Листы: «Абсолют» + категории в порядке появления (как на сайте);
+  // у теста FTP категорий нет — только «Абсолют»
+  $sheets = [['name' => 'Абсолют', 'rows' => $results, 'absolute' => true, 'metrics' => !empty($results[0]['metrics'])]];
   $categories = [];
   foreach ($results as $r) {
     if ($r['category'] !== null && $r['category'] !== '' && !in_array($r['category'], $categories, true)) {
@@ -79,7 +81,7 @@ try {
   $usedNames = [];
   foreach ($sheets as &$sheet) {
     $sheet['name'] = uniqueSheetName($sheet['name'], $usedNames);
-    $sheet['xml']  = buildSheetXml($sheet['rows'], $sheet['absolute'], $title, $subtitle);
+    $sheet['xml']  = buildSheetXml($sheet['rows'], $sheet['absolute'], $title, $subtitle, !empty($sheet['metrics']));
   }
   unset($sheet);
 
@@ -164,6 +166,10 @@ function cellXml($ref, $value, $style = 0) {
   if (is_int($value) || (is_string($value) && preg_match('/^-?[1-9]\d{0,14}$|^0$/', $value))) {
     return '<c r="' . $ref . '"' . $s . '><v>' . $value . '</v></c>';
   }
+  // Дробные числа (Вт/кг в тесте FTP) — как числа, а не текст
+  if (is_float($value) || (is_string($value) && preg_match('/^-?\d{1,15}\.\d{1,6}$/', $value))) {
+    return '<c r="' . $ref . '"' . $s . '><v>' . $value . '</v></c>';
+  }
   return '<c r="' . $ref . '"' . $s . ' t="inlineStr"><is><t xml:space="preserve">' . xmlEscape($value) . '</t></is></c>';
 }
 
@@ -175,15 +181,21 @@ function rowXml($rowNum, array $values, $style = 0) {
   return '<row r="' . $rowNum . '">' . $cells . '</row>';
 }
 
-function buildSheetXml(array $rows, $isAbsolute, $title, $subtitle) {
+function buildSheetXml(array $rows, $isAbsolute, $title, $subtitle, $isMetrics = false) {
   $lapCount = 0;
   foreach ($rows as $r) {
     $lapCount = max($lapCount, count($r['laps']));
   }
 
+  // Тест FTP: Место, Участник и колонки metrics вместо кругов
+  $metricLabels = $isMetrics ? array_keys($rows[0]['metrics']) : [];
+
   $header = ['Место', 'Номер', 'Участник', 'Год', 'Город'];
   if ($isAbsolute) {
     $header[] = 'Категория';
+  }
+  if ($metricLabels) {
+    $header = array_merge(['Место', 'Участник'], $metricLabels);
   }
   for ($i = 1; $i <= $lapCount; $i++) {
     $header[] = 'Круг ' . $i;
@@ -202,6 +214,16 @@ function buildSheetXml(array $rows, $isAbsolute, $title, $subtitle) {
   foreach ($rows as $idx => $r) {
     $place = $isAbsolute ? $r['place'] : $idx + 1;
     $name  = trim($r['last_name'] . ' ' . $r['first_name']);
+
+    if ($metricLabels) {
+      $values = [$place, $name];
+      foreach ($metricLabels as $label) {
+        $values[] = $r['metrics'][$label] ?? '';
+      }
+      $xmlRows[] = rowXml($rowNum++, $values);
+      continue;
+    }
+
     $values = [$place, $r['bib_number'], $name, $r['birth_year'], $r['city']];
     if ($isAbsolute) {
       $values[] = $r['category'];
@@ -213,7 +235,7 @@ function buildSheetXml(array $rows, $isAbsolute, $title, $subtitle) {
   }
 
   // Ширины колонок
-  $widths = [8, 8, 32, 7, 18];
+  $widths = $metricLabels ? array_merge([8, 32], array_fill(0, count($metricLabels), 12)) : [8, 8, 32, 7, 18];
   if ($isAbsolute) {
     $widths[] = 14;
   }

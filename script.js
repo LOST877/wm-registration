@@ -829,10 +829,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const lapCount = getLapCount(rows);
 
+        // Тест FTP: Место, Участник и колонки metrics вместо кругов
+        const isMetrics = Boolean(rows[0] && rows[0].metrics);
+        const metricLabels = isMetrics ? Object.keys(rows[0].metrics) : [];
+
         // Заголовки
         theadRow.innerHTML = '';
-        const headerTexts = ['Место', 'Номер', 'Участник', 'Год', 'Город'];
-        if (isAbsolut) headerTexts.push('Категория');
+        const headerTexts = isMetrics
+          ? ['Место', 'Участник', ...metricLabels]
+          : ['Место', 'Номер', 'Участник', 'Год', 'Город'];
+        if (isAbsolut && !isMetrics) headerTexts.push('Категория');
         for (let i = 1; i <= lapCount; i++) headerTexts.push(`Круг ${i}`);
         headerTexts.forEach((text) => {
           const th = document.createElement('th');
@@ -842,7 +848,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tbody.innerHTML = '';
         if (!rows.length) {
-          const colspan = (isAbsolut ? 6 : 5) + lapCount;
+          const colspan = isMetrics ? 2 + metricLabels.length : (isAbsolut ? 6 : 5) + lapCount;
           tbody.appendChild(makeStatusRow(colspan, 'no-data', 'Нет данных для этой категории'));
           return;
         }
@@ -852,9 +858,15 @@ document.addEventListener('DOMContentLoaded', () => {
           const name = [r.last_name, r.first_name].filter(Boolean).join(' ');
           const tr = document.createElement('tr');
 
-          const cellValues = [place, r.bib_number ?? '-', name, r.birth_year ?? '-', r.city ?? '-'];
-          if (isAbsolut) cellValues.push(r.category ?? '-');
-          for (let i = 0; i < lapCount; i++) cellValues.push(r.laps[i] ?? '-');
+          let cellValues;
+          if (isMetrics) {
+            cellValues = [place, name];
+            metricLabels.forEach((label) => cellValues.push(r.metrics[label] ?? '-'));
+          } else {
+            cellValues = [place, r.bib_number ?? '-', name, r.birth_year ?? '-', r.city ?? '-'];
+            if (isAbsolut) cellValues.push(r.category ?? '-');
+            for (let i = 0; i < lapCount; i++) cellValues.push(r.laps[i] ?? '-');
+          }
 
           cellValues.forEach((val) => {
             const td = document.createElement('td');
@@ -890,7 +902,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       }
 
-      buildTabs();
+      // Одна вкладка (тест FTP без категорий) — переключатель не нужен
+      if (tabs.length > 1) buildTabs();
       renderTable();
     } catch (err) {
       console.error('Ошибка загрузки результатов:', err);
