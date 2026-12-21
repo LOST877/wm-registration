@@ -86,6 +86,7 @@ CREATE TABLE race_results (
   birth_year YEAR,
   category VARCHAR(50),
   laps JSON NULL,
+  metrics JSON NULL,
   INDEX idx_race_id (race_id),
   FOREIGN KEY (race_id) REFERENCES races(id) ON DELETE CASCADE,
   FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE SET NULL
